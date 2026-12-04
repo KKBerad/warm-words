@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warm Words — guess the secret word by its temperature</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #171021;
+    --panel: rgba(28, 18, 44, 0.88);
+    --panel-edge: rgba(255, 179, 92, 0.35);
+    --text: #fdf6ec;
+    --muted: #cdbfa8;
+    --scorching: #ff3d1e;
+    --hot: #ff7b1c;
+    --warm: #f5a623;
+    --cool: #4aa3df;
+    --cold: #7f9fb8;
+    --freezing: #5b7186;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(255, 123, 28, 0.35), transparent 60%),
+      radial-gradient(700px 500px at 8% 110%, rgba(255, 61, 30, 0.22), transparent 60%),
+      linear-gradient(160deg, #241232 0%, var(--ink) 55%, #120a1e 100%);
+    overflow-x: hidden;
+  }
+  [hidden] { display: none !important; }
+
+  #embers { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .ember {
+    position: absolute; bottom: -12px; border-radius: 50%;
+    background: radial-gradient(circle, #ffd35c 0%, #ff7b1c 70%, transparent 100%);
+    animation-name: rise; animation-timing-function: linear; animation-iteration-count: infinite;
+  }
+  @keyframes rise { to { transform: translate(var(--drift), -106vh); } }
+
+  .wrap { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 22px 20px 30px; }
+
+  header.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .logo { font-weight: 800; letter-spacing: 0.14em; font-size: 20px; }
+  .logo .warm { color: var(--warm); }
+  .logo .words { color: var(--scorching); }
+  .stats { display: flex; gap: 10px; }
+  .stat {
+    background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 7px 14px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: 0.03em;
+  }
+
+  .card {
+    position: relative; background: var(--panel); border: 1px solid var(--panel-edge);
+    border-radius: 22px; padding: 24px 34px 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+  }
+
+  /* ---------- how to play ---------- */
+  .game-title {
+    margin: 0; font-size: clamp(44px, 6.4vw, 66px); line-height: 0.98; font-weight: 900; letter-spacing: 0.01em;
+  }
+  .game-title .t-warm { color: var(--warm); }
+  .game-title .t-words { color: var(--scorching); }
+  .tagline { font-size: clamp(19px, 2.4vw, 24px); color: var(--text); margin: 10px 0 2px; font-weight: 600; }
+  .twist { font-size: 16.5px; color: var(--muted); margin: 0 0 14px; max-width: 62ch; line-height: 1.45; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 26px; margin: 0 0 16px; }
+  .rule { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; line-height: 1.42; color: var(--text); }
+  .rule .n {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; margin-top: 1px;
+    background: linear-gradient(145deg, var(--warm), var(--scorching)); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+  }
+  .rule b { color: #ffd35c; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 18px; }
+  .chip {
+    padding: 7px 14px; border-radius: 999px; font-weight: 800; letter-spacing: 0.06em; font-size: 14.5px; color: #14100c;
+  }
+  .chip small { display: block; font-weight: 600; letter-spacing: 0; font-size: 12px; opacity: 0.85; }
+  .chip-scorching { background: var(--scorching); color: #fff; }
+  .chip-hot { background: var(--hot); }
+  .chip-warm { background: var(--warm); }
+  .chip-cool { background: var(--cool); color: #fff; }
+  .chip-cold { background: var(--cold); }
+  .chip-freezing { background: var(--freezing); color: #e8eef4; }
+
+  .big-button {
+    appearance: none; border: 0; cursor: pointer; border-radius: 14px;
+    padding: 16px 34px; font-size: 21px; font-weight: 800; letter-spacing: 0.02em; color: #fff;
+    background: linear-gradient(145deg, #ff7b1c, #ff3d1e);
+    box-shadow: 0 10px 26px rgba(255, 61, 30, 0.4);
+  }
+  .big-button:hover { filter: brightness(1.08); }
+  .controls-note { margin-top: 16px; color: var(--muted); font-size: 15px; }
+
+  /* ---------- game board ---------- */
+  .puzzle-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-bottom: 8px; }
+  .category-chip {
+    background: rgba(245, 166, 35, 0.16); border: 1px solid rgba(245, 166, 35, 0.55); color: #ffd35c;
+    padding: 8px 16px; border-radius: 999px; font-size: 17px; font-weight: 700;
+  }
+  .category-chip span { color: var(--text); }
+  #letter-tiles { display: flex; gap: 7px; }
+  .tile {
+    width: 44px; height: 52px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.06); border: 2px solid rgba(255, 255, 255, 0.25);
+    font-size: 24px; font-weight: 800; color: var(--muted);
+  }
+  .puzzle-meta { margin-left: auto; text-align: right; font-size: 16px; color: var(--muted); line-height: 1.5; }
+  .puzzle-meta b { color: var(--text); }
+
+  .play-area { display: grid; grid-template-columns: 1fr 92px; gap: 26px; margin-top: 10px; }
+  #message { min-height: 30px; font-size: 19px; font-weight: 700; margin: 6px 0 12px; color: var(--text); }
+  #message[data-kind="freezing"] { color: #b9cfdf; }
+  #message[data-kind="win"] { color: #ffd35c; }
+  #message[data-kind="ring-1"] { color: var(--scorching); }
+  #message[data-kind="ring-2"] { color: var(--hot); }
+  #message[data-kind="ring-3"] { color: var(--warm); }
+  #message[data-kind="ring-4"] { color: var(--cool); }
+  #message[data-kind="ring-5"] { color: var(--cold); }
+
+  #guess-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; max-height: 342px; overflow-y: auto; }
+  .guess-row {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px;
+    padding: 10px 16px 10px 14px; border-radius: 12px;
+    border-left: 7px solid var(--heat);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .guess-row-new { animation: pop 0.35s ease-out; }
+  @keyframes pop { from { transform: scale(0.97); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+  .guess-word { font-size: 21px; font-weight: 800; letter-spacing: 0.1em; }
+  .guess-chip {
+    background: var(--heat); color: #14100c; font-weight: 800; font-size: 13.5px; letter-spacing: 0.07em;
+    padding: 5px 12px; border-radius: 999px;
+  }
+  .guess-line { grid-column: 1 / -1; color: var(--muted); font-size: 14.5px; margin-top: 2px; }
+
+  .thermo { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 4px; }
+  .thermo-title { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-align: center; color: var(--muted); text-transform: uppercase; }
+  .thermo-track {
+    position: relative; width: 30px; height: 330px; border-radius: 999px;
+    background: linear-gradient(to top, #7f9fb8 0%, #4aa3df 30%, #f5a623 58%, #ff7b1c 80%, #ff3d1e 100%);
+    border: 2px solid rgba(255, 255, 255, 0.25);
+  }
+  #thermo-marker {
+    position: absolute; left: 50%; transform: translate(-50%, 50%);
+    width: 20px; height: 20px; border-radius: 50%; background: var(--heat);
+    border: 3px solid #fff; box-shadow: 0 0 14px var(--heat);
+  }
+  #thermo-label { font-size: 13.5px; font-weight: 800; letter-spacing: 0.05em; color: var(--text); text-align: center; min-height: 18px; }
+
+  #guess-form { display: flex; gap: 12px; margin-top: 22px; }
+  #guess-input {
+    flex: 1; font-size: 22px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 14px 18px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.3);
+    background: rgba(0, 0, 0, 0.35); color: var(--text); outline: none;
+  }
+  #guess-input:focus { border-color: var(--warm); }
+  #guess-input::placeholder { color: #8d7f6d; letter-spacing: 0.04em; text-transform: none; font-weight: 500; }
+  .guess-button {
+    appearance: none; border: 0; cursor: pointer; border-radius: 12px; padding: 0 30px;
+    font-size: 20px; font-weight: 800; color: #fff; background: linear-gradient(145deg, #ff7b1c, #ff3d1e);
+  }
+  #hint-button {
+    appearance: none; cursor: pointer; border-radius: 12px; padding: 0 20px; font-size: 16px; font-weight: 700;
+    color: #ffd35c; background: rgba(245, 166, 35, 0.12); border: 1px solid rgba(245, 166, 35, 0.55);
+  }
+  #hint-button:disabled { opacity: 0.45; cursor: default; }
+  #whisper { margin: 14px 0 0; font-size: 17px; font-style: italic; color: #ffd35c; }
+
+  /* ---------- end screen ---------- */
+  #screen-end { text-align: center; padding: 8px 0 4px; }
+  #end-kicker { font-size: 17px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  #end-word {
+    font-size: clamp(52px, 9vw, 96px); font-weight: 900; letter-spacing: 0.06em; margin: 8px 0 2px;
+    background: linear-gradient(120deg, #ffd35c, #ff7b1c, #ff3d1e);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  #end-title { font-size: 28px; font-weight: 800; margin: 4px 0 8px; }
+  #end-points { font-size: 19px; color: var(--text); margin: 0 0 14px; }
+  .fact-box {
+    max-width: 58ch; margin: 0 auto 24px; padding: 14px 20px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 16.5px; line-height: 1.5; color: var(--muted);
+  }
+  .fact-box b { color: #ffd35c; }
+  #confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .confetti-bit {
+    position: absolute; top: -18px; width: 10px; height: 16px; border-radius: 2px;
+    animation-name: fall; animation-timing-function: linear; animation-fill-mode: forwards;
+  }
+  @keyframes fall { to { transform: translateY(600px) rotate(var(--spin)); } }
+
+  footer.note { margin-top: 16px; text-align: center; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="embers"></div>
+<div class="wrap">
+  <header class="topbar">
+    <div class="logo"><span class="warm">WARM</span> <span class="words">WORDS</span></div>
+    <div class="stats">
+      <span class="stat" id="stat-word">Word 1 of 6</span>
+      <span class="stat" id="stat-score">Score 0</span>
+    </div>
+  </header>
+
+  <main class="card">
+    <!-- ======================= HOW TO PLAY ======================= -->
+    <section id="screen-howto">
+      <h1 class="game-title"><span class="t-warm">WARM</span> <span class="t-words">WORDS</span></h1>
+      <p class="tagline">Guess the secret word by the temperature of your guesses.</p>
+      <p class="twist">Every secret word hides inside a hand-built web of related words. Guess any word and we tell you how warm it is — how close it sits to the secret inside the web. Follow the heat and you will walk straight to it.</p>
+      <div class="rules">
+        <div class="rule"><span class="n">1</span><p><b>You always know the ground:</b> the secret word's category and its number of letters are shown from the start.</p></div>
+        <div class="rule"><span class="n">2</span><p><b>Type ANY word, press Enter.</b> It is rated against the web: a near-neighbour of the secret is SCORCHING; a distant cousin is COLD.</p></div>
+        <div class="rule"><span class="n">3</span><p><b>Freezing guesses are free.</b> A word outside the web is FREEZING and never uses up a guess — probe as boldly as you like.</p></div>
+        <div class="rule"><span class="n">4</span><p><b>12 web guesses, 1,000 points.</b> Each web guess costs 60 points. Finding the word banks what is left, plus 40 per unused guess.</p></div>
+        <div class="rule"><span class="n">5</span><p><b>Stuck?</b> A hint (150 points) whispers a word from the hot rings. Two hints per word, no more.</p></div>
+        <div class="rule"><span class="n">6</span><p><b>Six secret words make a set.</b> Your score carries from word to word — finish the set to see your total.</p></div>
+      </div>
+      <div class="legend">
+        <span class="chip chip-scorching">SCORCHING<small>next door to the secret</small></span>
+        <span class="chip chip-hot">HOT<small>very close</small></span>
+        <span class="chip chip-warm">WARM<small>same neighbourhood</small></span>
+        <span class="chip chip-cool">COOL<small>a faint link</small></span>
+        <span class="chip chip-cold">COLD<small>barely related</small></span>
+        <span class="chip chip-freezing">FREEZING<small>not in the web — free!</small></span>
+      </div>
+      <button class="big-button" id="play-button" type="button">Start guessing</button>
+      <p class="controls-note">Controls: type letters on your keyboard and press Enter to guess. The mouse works for the buttons.</p>
+    </section>
+
+    <!-- ======================= THE BOARD ======================= -->
+    <section id="screen-game" hidden>
+      <div class="puzzle-head">
+        <span class="category-chip">Category: <span id="category-name">The Sea</span></span>
+        <div id="letter-tiles"></div>
+        <div class="puzzle-meta">
+          <div><b id="guesses-left">12 guesses left</b></div>
+          <div id="puzzle-points">1000 points on this word</div>
+        </div>
+      </div>
+      <div class="play-area">
+        <div>
+          <p id="message">Type any word and press Enter. How warm is it?</p>
+          <ul id="guess-list"></ul>
+        </div>
+        <aside class="thermo">
+          <div class="thermo-title">Warmest<br>so far</div>
+          <div class="thermo-track"><div id="thermo-marker" hidden></div></div>
+          <div id="thermo-label"></div>
+        </aside>
+      </div>
+      <form id="guess-form">
+        <input id="guess-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a word — any word — and press Enter">
+        <button class="guess-button" type="submit">Guess</button>
+        <button id="hint-button" type="button">Hint · a hot word (−150) · 2 left</button>
+      </form>
+      <p id="whisper" hidden></p>
+    </section>
+
+    <!-- ======================= END OF A WORD ======================= -->
+    <section id="screen-end" hidden>
+      <div id="confetti"></div>
+      <p id="end-kicker">You found the word</p>
+      <h2 id="end-word">OCEAN</h2>
+      <p id="end-title">Found in 5 guesses!</p>
+      <p id="end-points"></p>
+      <div class="fact-box"><b>Did you know?</b> <span id="end-fact"></span></div>
+      <button class="big-button" id="next-button" type="button">Next word</button>
+    </section>
+  </main>
+
+  <footer class="note">Warm Words — six secret words, six hand-built webs. No network, no accounts, just words.</footer>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
